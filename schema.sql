@@ -712,3 +712,19 @@ CREATE TABLE IF NOT EXISTS worker_status (
   wert       TEXT NOT NULL,      -- JSON des letzten Ergebnisses
   zeit       TEXT NOT NULL
 );
+
+-- Die groessten Halter je Oekosystem-Token. Kommt alle sechs Stunden mit dem
+-- Token-Lauf (src/chain.js): eine Anfrage je Token, also 16 am Tag. Nur die
+-- ersten zehn werden behalten - mehr zeigt die Karte nicht, und die Liste
+-- waere sonst eine Kopie des Explorers.
+CREATE TABLE IF NOT EXISTS token_halter (
+  token     TEXT NOT NULL,            -- Tokenadresse, klein
+  pos       INTEGER NOT NULL,         -- 1 = groesster Halter
+  address   TEXT NOT NULL,
+  menge     REAL NOT NULL,            -- ganze Token
+  anteil    REAL,                     -- Anteil am Umlauf, 0..1
+  contract  INTEGER NOT NULL DEFAULT 0,
+  name      TEXT,
+  gesehen   TEXT NOT NULL,
+  PRIMARY KEY (token, pos)
+);

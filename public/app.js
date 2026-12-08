@@ -1966,6 +1966,33 @@ el("monatKarte").addEventListener("click", (e) => {
   });
 });
 
+/**
+ * Die groessten Halter eines Tokens, zum Aufklappen unter der Karte.
+ *
+ * Die Karte zeigte bisher Preis, Kurve und Halterzahl - aber nicht, WER haelt.
+ * Genau das ist die Frage, um die es auf dieser Seite sonst ueberall geht.
+ * Contracts (Pools, Farmen, der Token selbst) sind markiert: sie sind keine
+ * Halter im Sinne von Menschen, und ohne Hinweis liest sich Platz eins falsch.
+ */
+function halterListe(t) {
+  const liste = t.halter ?? [];
+  if (!liste.length) return "";
+  const zeilen = liste.map((h) => {
+    const name = h.name ? esc(h.name) : kurzAdr(h.address);
+    return '<a class="haltzeile" href="/wallet/' + esc(h.address) + '" data-seite="investigate"' +
+      ' data-addr="' + esc(h.address) + '">' +
+      '<span class="pos">' + h.pos + "</span>" +
+      '<span class="wer"><b>' + name + "</b>" +
+      (h.contract ? '<span class="marke">contract</span>' : "") + "</span>" +
+      '<span class="num menge">' + kurz(h.menge) + " " + esc(t.symbol) + "</span>" +
+      '<span class="num anteil">' + (h.anteil != null ? nf(h.anteil * 100, 1) + "%" : "—") + "</span></a>";
+  }).join("");
+  const zusammen = liste.reduce((a, h) => a + (h.anteil ?? 0), 0);
+  return '<details class="halter"><summary>Top holders' +
+    (zusammen > 0 ? '<span class="dim3">top ' + liste.length + " hold " + nf(zusammen * 100, 1) + "%</span>" : "") +
+    "</summary>" + zeilen + "</details>";
+}
+
 function zeichneChainTokens() {
   const liste = CHAIN.daten?.tokens ?? [];
   const box = el("chainTokens");
@@ -1996,6 +2023,7 @@ function zeichneChainTokens() {
       kurve +
       '<div class="fuss"><span>' + holder + "</span>" +
       (t.cap_usd ? '<span class="dim3">Cap ' + capText(t.cap_usd) + "</span>" : "") + "</div>" +
+      halterListe(t) +
       '<div class="links"><a href="' + esc(t.trade) + '" target="_blank" rel="noopener">Trade ↗</a>' +
       '<a href="https://blockexplorer.electroneum.com/token/' + esc(t.address) +
       '" target="_blank" rel="noopener">Explorer ↗</a></div></div>';
@@ -5820,6 +5848,13 @@ document.addEventListener("click", (e) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   zeigeSeite(a.dataset.seite);
+  // Zeigt der Link auf eine Wallet, soll sie auch geladen werden - sonst
+  // landet man auf einem leeren Suchfeld.
+  if (a.dataset.addr) {
+    el("invQ").value = a.dataset.addr;
+    el("invQ").dispatchEvent(new Event("input"));
+    ladeWalletDetail(a.dataset.addr).catch((err) => console.error("investigate:", err));
+  }
 });
 
 // ---------- Wiring ----------

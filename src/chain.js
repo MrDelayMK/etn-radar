@@ -5,13 +5,14 @@
 // Explorer-Last:
 //   - Tageswerte kosten nichts extra. Den Transaktions-Chart holt der
 //     Snapshot ohnehin, hier wird er nur abgelegt.
-//   - Tokens und Contracts alle sechs Stunden: 5 Tokens x 2 Anfragen plus eine
-//     Seite Contracts = 11 Anfragen, rund 44 am Tag.
+//   - Tokens und Contracts alle sechs Stunden: 4 Tokens x 3 Anfragen (Stand,
+//     Zaehler, groesste Halter) plus eine Seite Contracts = 13 Anfragen, rund
+//     52 am Tag.
 //
 // Der Worker liest nur, was hier abgelegt wird (/api/chain) - null Anfragen
 // nach draussen, egal wie viele Leute zuschauen.
 
-import { fetchTokenStand, fetchVerifiedContracts } from "./blockscout.js";
+import { fetchTokenStand, fetchVerifiedContracts, fetchTokenHolders } from "./blockscout.js";
 import { CHAIN_TOKENS } from "./chain-tokens.js";
 
 const TOKEN_TAKT_MS = 6 * 3600000;
@@ -22,7 +23,7 @@ const CONTRACTS_MAX_ALTER_MS = 30 * 86400000;
 
 export async function chainSammeln(env, db, { day, txChart, log = () => {} }) {
   const api = env.EXPLORER_API;
-  const ergebnis = { tage: 0, tokens: 0, contracts: 0 };
+  const ergebnis = { tage: 0, tokens: 0, contracts: 0, halter: 0 };
 
   // --- Tageswerte ---------------------------------------------------------
   const stmts = [];
@@ -83,13 +84,43 @@ export async function chainSammeln(env, db, { day, txChart, log = () => {} }) {
       " ON CONFLICT(day, address) DO UPDATE SET holders = excluded.holders," +
       " transfers = excluded.transfers, supply = excluded.supply, abgerufen = excluded.abgerufen"
   );
+  // Die groessten Halter: ersetzt werden sie komplett, sonst blieben alte
+  // Plaetze stehen, wenn jemand aus den Top 10 faellt.
+  const insHalter = db.prepare(
+    "INSERT INTO token_halter (token, pos, address, menge, anteil, contract, name, gesehen)" +
+      " VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(token, pos) DO UPDATE SET address = excluded.address," +
+      " menge = excluded.menge, anteil = excluded.anteil, contract = excluded.contract," +
+      " name = excluded.name, gesehen = excluded.gesehen"
+  );
   for (const t of CHAIN_TOKENS) {
+    const klein = t.address.toLowerCase();
+    let supply = null;
+    let dezimalen = 18;
     try {
       const s = await fetchTokenStand(api, t.address);
-      schreiben.push(insToken.bind(day, t.address.toLowerCase(), s.holders, s.transfers, s.supply, jetzt));
+      supply = s.supply ? Number(s.supply) : null;
+      if (s.dezimalen != null) dezimalen = s.dezimalen;
+      schreiben.push(insToken.bind(day, klein, s.holders, s.transfers, s.supply, jetzt));
       ergebnis.tokens++;
     } catch (e) {
       log("  Token " + t.symbol + " nicht abrufbar: " + e.message);
+    }
+    try {
+      const halter = await fetchTokenHolders(api, t.address);
+      if (halter.length) {
+        schreiben.push(db.prepare("DELETE FROM token_halter WHERE token = ?").bind(klein));
+        const dezimal = BigInt(10) ** BigInt(dezimalen);
+        for (const h of halter) {
+          // Ganze Token mit sechs Nachkommastellen: in Wei sind die Mengen
+          // groesser als eine Zahl in JavaScript genau traegt.
+          const menge = Number(BigInt(h.wei) / (dezimal / 1000000n)) / 1e6;
+          schreiben.push(insHalter.bind(klein, h.pos, h.address, menge,
+            supply > 0 ? menge / supply : null, h.contract, h.name, jetzt));
+        }
+        ergebnis.halter = (ergebnis.halter ?? 0) + halter.length;
+      }
+    } catch (e) {
+      log("  Halter von " + t.symbol + " nicht abrufbar: " + e.message);
     }
   }
 

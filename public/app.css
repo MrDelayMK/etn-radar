@@ -1341,3 +1341,23 @@ details.auswahl[open] summary{border-bottom:1px solid var(--line);padding-bottom
 /* Bilanztabelle: die Veraenderung steht rechts und traegt die Aussage */
 .btab th.aend,.btab td.aend{border-left:1px solid var(--line2);text-align:right;white-space:nowrap}
 .btab td.aend{font-weight:640}
+
+/* Chain: die groessten Halter eines Tokens, zum Aufklappen */
+.tokkarte details.halter{border-top:1px solid var(--line);padding-top:9px;margin-top:-1px}
+.halter summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;
+  font-size:12.5px;font-weight:620;color:var(--tx2);list-style:none}
+.halter summary::-webkit-details-marker{display:none}
+.halter summary::after{content:"▾";color:var(--tx3)}
+.halter[open] summary::after{content:"▴"}
+.halter summary:hover{color:var(--tx)}
+.halter summary .dim3{font-weight:500;font-size:11.5px}
+.haltzeile{display:grid;grid-template-columns:18px 1fr auto auto;gap:9px;align-items:baseline;
+  padding:6px 0;border-top:1px solid var(--line);color:var(--tx);text-decoration:none;font-size:12.5px}
+.haltzeile:hover{background:rgba(91,156,255,.07)}
+.haltzeile .pos{color:var(--tx3);font:600 11px var(--mono)}
+.haltzeile .wer{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.haltzeile .wer b{font-weight:600}
+.haltzeile .marke{font-size:10px;color:var(--tx3);border:1px solid var(--line2);border-radius:5px;
+  padding:0 4px;margin-left:6px}
+.haltzeile .menge{color:var(--tx2);white-space:nowrap}
+.haltzeile .anteil{font-weight:620;min-width:46px;text-align:right}

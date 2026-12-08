@@ -218,12 +218,31 @@ export async function fetchTokenStand(apiBase, address) {
   const z = await getJson(`${apiBase}/tokens/${address}/counters`).catch(() => null);
   const dezimalen = toInt(t.decimals) ?? 18;
   return {
+    dezimalen,
     holders: toInt(z?.token_holders_count ?? t.holders ?? t.holders_count),
     transfers: toInt(z?.transfers_count),
     // Ganze Token als Text: 100.000.000 BOLT sind in Wei jenseits dessen, was
     // eine Zahl in JavaScript genau traegt.
     supply: t.total_supply != null ? String(BigInt(t.total_supply) / 10n ** BigInt(dezimalen)) : null,
   };
+}
+
+/**
+ * Die groessten Halter eines Tokens - eine Seite, wie der Explorer sie liefert.
+ *
+ * Ohne Parameter: ein "limit" in der Abfrage liefert bei diesem Endpunkt eine
+ * leere Liste zurueck (geprueft am 08.12.2026), gefragt wird also die erste
+ * Seite und davon der Anfang genommen.
+ */
+export async function fetchTokenHolders(apiBase, address, anzahl = 10) {
+  const d = await getJson(`${apiBase}/tokens/${address}/holders`);
+  return (d.items ?? []).slice(0, anzahl).map((h, i) => ({
+    pos: i + 1,
+    address: String(h.address?.hash ?? "").toLowerCase(),
+    wei: String(h.value ?? "0"),
+    contract: h.address?.is_contract ? 1 : 0,
+    name: h.address?.name ?? h.address?.ens_domain_name ?? null,
+  }));
 }
 
 /** Die zuletzt verifizierten Contracts, neueste zuerst - eine Seite, 50 Stueck. */

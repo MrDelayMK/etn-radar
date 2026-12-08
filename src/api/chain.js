@@ -177,6 +177,17 @@ export async function chain(db, env) {
     neueTokens(db).catch(() => []),
   ]);
 
+  // Die groessten Halter je Token, eingesammelt im Chain-Lauf. Eine Abfrage
+  // fuer alle vier Tokens, hoechstens 40 Zeilen.
+  const halterAlle = (
+    (await db.prepare("SELECT token, pos, address, menge, anteil, contract, name FROM token_halter ORDER BY token, pos")
+      .all().catch(() => ({ results: [] }))).results ?? []
+  ).reduce((m, h) => {
+    if (!m.has(h.token)) m.set(h.token, []);
+    m.get(h.token).push(h);
+    return m;
+  }, new Map());
+
   const tokens = CHAIN_TOKENS.map((t) => {
     const adresse = t.address.toLowerCase();
     const zeilen = tokenZeilen.filter((z) => z.address === adresse);
@@ -204,6 +215,7 @@ export async function chain(db, env) {
       // Marktkapitalisierung aus Preis mal Gesamtmenge der Tokenliste.
       cap_usd: preisJetzt && p?.supply ? preisJetzt * p.supply : null,
       holder_reihe: holderReihe,
+      halter: (halterAlle.get(adresse) ?? []).slice(0, 10),
       symbol: t.symbol,
       name: t.name,
       address: t.address,
