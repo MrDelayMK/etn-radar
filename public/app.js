@@ -1525,16 +1525,42 @@ function zeichneNetzChart(tage) {
 // "Still in the bridge" steht hier bewusst nicht mehr: es ist die grosse Zahl
 // im Kopf darueber, und zweimal dieselbe Zahl auf einem Bildschirm heisst,
 // dass eine davon ueberfluessig ist.
+// Je Zeile: Titel, Feld, Darstellung der Zelle, Darstellung der Veraenderung
+// und ob "mehr" gut ist. Ohne die letzte Spalte musste man die Differenz im
+// Kopf ausrechnen - bei "$0.001801" gegen "$0.001015" macht das niemand.
+// Konzentrationszahlen bleiben farblos: ob "Top 10 halten mehr" gut oder
+// schlecht ist, entscheidet der Leser, nicht die Seite.
+const prozentDiff = (alt, neu) => {
+  if (!(alt > 0)) return null;
+  const p = ((neu - alt) / alt) * 100;
+  return (p >= 0 ? "+" : "") + nf(p, Math.abs(p) < 10 ? 1 : 0) + "%";
+};
+const zahlDiff = (alt, neu) => {
+  const d = neu - alt;
+  if (Math.round(d) === 0) return "unchanged";
+  return (d > 0 ? "+" : "-") + nf(Math.abs(d));
+};
+const punkteDiff = (alt, neu) => {
+  const d = (neu - alt) * 100;
+  if (Math.abs(d) < 0.05) return "unchanged";
+  return (d > 0 ? "+" : "-") + nf(Math.abs(d), 1) + " pp";
+};
+const mengeDiff = (alt, neu) => {
+  const d = neu - alt;
+  if (Math.abs(d) < 1) return "unchanged";
+  return (d > 0 ? "+" : "-") + kurz(Math.abs(d)) + " ETN";
+};
+
 const BILANZ_ZEILEN = [
   ["Migrated supply", "zirkulierend", (v, q) =>
-    kurz(v) + " ETN" + teil(q.total_supply ? v / q.total_supply : null)],
-  ["ETN price", "preis", (v) => "$" + (v < 0.01 ? v.toFixed(6) : v.toFixed(4))],
-  ["Market cap", "marktkapitalisierung", (v) => "$" + kurz(v)],
-  ["Wallets ≥ 1M ETN", "holder_1m", (v) => nf(v)],
-  ["Wallets ≥ 10M ETN", "holder_10m", (v) => nf(v)],
-  ["Top 10 hold", "top10_anteil", (v) => nf(v * 100, 1) + "%"],
-  ["Top 100 hold", "top100_anteil", (v) => nf(v * 100, 1) + "%"],
-  ["Addresses on chain", "adressen_gesamt", (v) => nf(v)],
+    kurz(v) + " ETN" + teil(q.total_supply ? v / q.total_supply : null), mengeDiff, "hoch_gut"],
+  ["ETN price", "preis", (v) => "$" + (v < 0.01 ? v.toFixed(6) : v.toFixed(4)), prozentDiff, "hoch_gut"],
+  ["Market cap", "marktkapitalisierung", (v) => "$" + kurz(v), prozentDiff, "hoch_gut"],
+  ["Wallets ≥ 1M ETN", "holder_1m", (v) => nf(v), zahlDiff, "hoch_gut"],
+  ["Wallets ≥ 10M ETN", "holder_10m", (v) => nf(v), zahlDiff, "hoch_gut"],
+  ["Top 10 hold", "top10_anteil", (v) => nf(v * 100, 1) + "%", punkteDiff, null],
+  ["Top 100 hold", "top100_anteil", (v) => nf(v * 100, 1) + "%", punkteDiff, null],
+  ["Addresses on chain", "adressen_gesamt", (v) => nf(v), zahlDiff, "hoch_gut"],
 ];
 
 /** Zweite Zeile in einer Zelle, kleiner und blasser. */
@@ -1545,11 +1571,11 @@ const teil = (anteil) =>
 // Stichtag noch aussteht, ist es die einzige gefuellte Spalte, und dort faellt
 // sie am wenigsten aus dem zeitlichen Verlauf.
 const BILANZ_SPALTEN = [
-  ["T-90", "90 d before"],
-  ["T-30", "30 d before"],
-  ["T0", "Deadline"],
-  ["T+30", "30 d after"],
-  ["T+90", "90 d after"],
+  ["T-90", "90 days before deadline"],
+  ["T-30", "30 days before deadline"],
+  ["T0", "Deadline day"],
+  ["T+30", "30 days after"],
+  ["T+90", "90 days after"],
   ["heute", "Today"],
 ];
 // Leere Spalten weglassen: vor dem Stichtag stand dort eine Reihe Striche,
@@ -2602,6 +2628,20 @@ async function ladeBilanz() {
   // Strichen - das sah nach fehlenden Daten aus. Gezeigt wird, was Zahlen hat,
   // und "Today" immer.
   const spalten = BILANZ_SPALTEN.filter(([k]) => quelle[k] || k === "heute");
+  // Die aelteste gesetzte Marke ist der Bezugspunkt der Veraenderung.
+  const bezug = spalten.find(([k]) => k !== "heute" && quelle[k]);
+  const mitDiff = !!bezug && !!quelle.heute;
+
+  // Ueberschrift sagt, was man sieht. Vor dem Stichtag ist es kein
+  // "davor und danach" - danach schon.
+  const kopfText = el("bzTabKopf");
+  if (kopfText) {
+    kopfText.innerHTML = d.vorbei
+      ? '📐 Before and after <span class="hint">what the deadline changed</span>'
+      : '📐 Since the first mark <span class="hint">taken ' + (bezug ? bezug[1].toLowerCase() : "earlier") +
+        ', on ' + (quelle[bezug?.[0]]?.tag ? new Date(quelle[bezug[0]].tag).toLocaleDateString(LOC) : "") + "</span>";
+  }
+
   const kopf =
     "<thead><tr><th></th>" +
     spalten.map(([k, t]) => {
@@ -2612,21 +2652,32 @@ async function ladeBilanz() {
           'font-size:10px;margin-top:2px">' + new Date(q.tag).toLocaleDateString(LOC) + "</div>" : "") +
         "</th>";
     }).join("") +
+    (mitDiff ? '<th class="aend">Change</th>' : "") +
     "</tr></thead>";
 
-  const koerper = BILANZ_ZEILEN.map(([titel, feld, form]) =>
-    "<tr><th>" + titel + "</th>" +
-    spalten.map(([k]) => {
+  const koerper = BILANZ_ZEILEN.map(([titel, feld, form, diffForm, richtung]) => {
+    const zellen = spalten.map(([k]) => {
       const q = quelle[k];
       const v = q?.[feld];
       const kl = k === "T0" ? "stich" : k === "heute" ? "jetzt" : "";
-      if (v == null || !isFinite(v)) {
-        return '<td class="' + kl + ' offen">—</td>';
-      }
+      if (v == null || !isFinite(v)) return '<td class="' + kl + ' offen">—</td>';
       return '<td class="' + kl + '">' + form(v, q) + "</td>";
-    }).join("") +
-    "</tr>"
-  ).join("");
+    }).join("");
+
+    let aend = "";
+    if (mitDiff) {
+      const alt = quelle[bezug[0]]?.[feld];
+      const neu = quelle.heute?.[feld];
+      const text = alt != null && neu != null && isFinite(alt) && isFinite(neu)
+        ? diffForm(alt, neu)
+        : null;
+      const farbe = !text || text === "unchanged" || !richtung
+        ? "dim3"
+        : text.startsWith("-") === (richtung === "hoch_gut") ? "down" : "up";
+      aend = '<td class="aend num ' + farbe + '">' + (text ?? "—") + "</td>";
+    }
+    return "<tr><th>" + titel + "</th>" + zellen + aend + "</tr>";
+  }).join("");
 
   el("bzTab").innerHTML = kopf + "<tbody>" + koerper + "</tbody>";
 

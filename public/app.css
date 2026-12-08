@@ -1337,3 +1337,7 @@ details.auswahl[open] summary{border-bottom:1px solid var(--line);padding-bottom
 .chipknopf{background:var(--card2);border:1px solid var(--line2);cursor:pointer;font:inherit;color:inherit}
 .chipknopf:hover{border-color:var(--acc)}
 @media (max-width:620px){.statuszeile{grid-template-columns:11px 1fr auto}.statuszeile .takt{display:none}}
+
+/* Bilanztabelle: die Veraenderung steht rechts und traegt die Aussage */
+.btab th.aend,.btab td.aend{border-left:1px solid var(--line2);text-align:right;white-space:nowrap}
+.btab td.aend{font-weight:640}
