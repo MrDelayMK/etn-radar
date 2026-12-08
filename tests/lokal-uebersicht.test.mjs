@@ -37,6 +37,30 @@ pruef((await hol("/api/overview")).daten?.spenden_adresse === env.DONATE_ADDRESS
 pruef((await hol("/api/overview", { ...env, DONATE_ADDRESS: "0x123" })).daten?.spenden_adresse === null, "ungueltige Adresse nicht");
 pruef((await hol("/api/overview", { ...env, DONATE_ADDRESS: "" })).daten?.spenden_adresse === null, "ohne Adresse bleibt das Feld leer");
 
+// --- Transaktionskurve: beide Feldnamen des Explorers ------------------------
+// Der Explorer hat transaction_count im November 2026 in transactions_count
+// umbenannt; die Kurve auf der Startseite stand daraufhin vier Wochen leer.
+{
+  const { network } = await import(repoUrl("src/api/uebersicht.js"));
+  const beide = [
+    { name: "neu (transactions_count)", feld: "transactions_count" },
+    { name: "alt (transaction_count)", feld: "transaction_count" },
+  ];
+  for (const { name, feld } of beide) {
+    const tage = [1, 2, 3].map((i) => ({ date: "2026-12-0" + i, [feld]: 1000 * i }));
+    const fakeDb = {
+      prepare: () => ({
+        bind: () => ({ first: async () => null, all: async () => ({ results: [] }) }),
+        first: async () => ({ daten: JSON.stringify({ netz: { stats: { total_blocks: 1 }, tx_chart: tage } }) }),
+        all: async () => ({ results: [] }),
+      }),
+    };
+    const d = await network(fakeDb, {});
+    const werte = (d.tx_verlauf ?? []).map((x) => x.tx);
+    pruef(werte.length > 0 && werte.every((v) => v > 0), "Transaktionskurve liest " + name);
+  }
+}
+
 // --- Kursverlauf und entfernte Endpunkte -------------------------------------
 // Die Kopie in data/etn.db altert: liegt ihr letzter Tag laenger zurueck als
 // der abgefragte Zeitraum, kann die Kurve gar keine Punkte haben. Dann sagt

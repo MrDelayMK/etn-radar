@@ -32,7 +32,9 @@ export async function chainSammeln(env, db, { day, txChart, log = () => {} }) {
   // Reihe beim 13.09. mit 244.293 - einem Sonntag, so niedrig wie der Sonntag
   // davor. Ein Eintrag mit dem heutigen Datum waere angebrochen und faellt raus.
   const reihe = (txChart ?? [])
-    .map((d) => ({ day: String(d.date ?? "").slice(0, 10), tx: Number(d.transaction_count) }))
+    // Beide Schreibweisen: der Explorer hat das Feld im November 2026 von
+    // transaction_count auf transactions_count umbenannt.
+    .map((d) => ({ day: String(d.date ?? "").slice(0, 10), tx: Number(d.transactions_count ?? d.transaction_count) }))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.day) && Number.isFinite(d.tx) && d.day < day)
     .sort((a, b) => (a.day < b.day ? 1 : -1));
   if (reihe.length) {

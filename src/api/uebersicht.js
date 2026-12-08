@@ -74,6 +74,16 @@ export async function overview(db, env) {
       .all()
   ).results;
 
+  // Wie weit zurueck das Tempo gemessen wird.
+  //
+  // Bis Dezember 2026 waren es 120 Tage. Das ging schief, als am 24.09.2026 ein
+  // einziger Transfer von 2,19 Mrd. hineinfiel: der Schnitt stand danach vier
+  // Monate lang bei 19 Mio. am Tag, obwohl in den letzten 30 Tagen nur 2,2 Mio.
+  // ueber die Bruecke gingen. Wer 54 Tage vor dem Stichtag wissen will, ob es
+  // noch reicht, interessiert sich fuer den letzten Monat, nicht fuer den
+  // Sommer. Der lange Schnitt bleibt als Zusatzangabe erhalten - der grosse
+  // Transfer soll nicht verschwinden, nur nicht mehr die Hochrechnung tragen.
+  const FENSTER_TAGE = 30;
   let proTag = null;
   let typischProTag = null;
   let restBeiDeadline = null;
@@ -81,9 +91,24 @@ export async function overview(db, env) {
   let tageBisDeadline = null;
   let groesster = null;
   let fensterTage = null;
+  let langSchnitt = null;
+  let langTage = null;
+  let langGroesster = null;
   if (bReihe.length >= 2) {
-    const a = bReihe[0];
-    const b = bReihe[bReihe.length - 1];
+    // Der lange Blick zuerst, solange die ganze Reihe noch da ist.
+    const l0 = bReihe[0], l1 = bReihe[bReihe.length - 1];
+    langTage = Math.max(1, Math.round((Date.parse(l1.day) - Date.parse(l0.day)) / 86400000));
+    langSchnitt = (l0.etn - l1.etn) / langTage;
+    langGroesster = bReihe.slice(1).reduce((gr, z, i) => {
+      const weg = Math.max(0, bReihe[i].etn - z.etn);
+      return !gr || weg > gr.etn ? { tag: z.day, etn: weg } : gr;
+    }, null);
+
+    const fensterAb = tagVor(FENSTER_TAGE);
+    const kurz = bReihe.filter((z) => z.day >= fensterAb);
+    const reiheFuerTempo = kurz.length >= 2 ? kurz : bReihe;
+    const a = reiheFuerTempo[0];
+    const b = reiheFuerTempo[reiheFuerTempo.length - 1];
     const tage = Math.max(1, (Date.parse(b.day) - Date.parse(a.day)) / 86400000);
     const diff = a.etn - b.etn;
     proTag = diff / tage;
@@ -97,8 +122,8 @@ export async function overview(db, env) {
     // gewoehnlichen Tag wirklich ueber die Bruecke geht - erst beide zusammen
     // sind eine ehrliche Spanne statt einer Zahl, die nach Plan aussieht.
     const tages = [];
-    for (let i = 1; i < bReihe.length; i++) {
-      tages.push({ tag: bReihe[i].day, etn: Math.max(0, bReihe[i - 1].etn - bReihe[i].etn) });
+    for (let i = 1; i < reiheFuerTempo.length; i++) {
+      tages.push({ tag: reiheFuerTempo[i].day, etn: Math.max(0, reiheFuerTempo[i - 1].etn - reiheFuerTempo[i].etn) });
     }
     const sortiert = tages.map((t) => t.etn).sort((a, b) => a - b);
     typischProTag = sortiert.length ? sortiert[Math.floor(sortiert.length / 2)] : 0;
@@ -285,6 +310,11 @@ export async function overview(db, env) {
       anteil_bei_deadline_typisch: supply && restTypisch != null ? restTypisch / supply : null,
       fenster_tage: fensterTage,
       groesster_tag: groesster && groesster.etn > 0 ? groesster : null,
+      // Der lange Blick als Einordnung: so bleibt sichtbar, dass im Sommer
+      // einmal sehr viel auf einmal ueberging.
+      lang_tage: langTage,
+      lang_pro_tag: langSchnitt,
+      lang_groesster_tag: langGroesster && langGroesster.etn > 0 ? langGroesster : null,
     },
     holder: {
       ueber_1m: heute?.holders_1m ?? null,
@@ -612,7 +642,11 @@ export async function network(db, env) {
     .sort((a, b) => (a.date < b.date ? 1 : -1))
     .slice(1, 31)
     .reverse()
-    .map((d) => ({ day: d.date, tx: zahl(d.transaction_count) }));
+    // Der Explorer hat das Feld im November 2026 von transaction_count auf
+    // transactions_count umbenannt - ohne Vorwarnung, und die Kurve stand vier
+    // Wochen leer da. Beide Schreibweisen lesen, dann ueberlebt sie auch die
+    // naechste Umbenennung in die andere Richtung.
+    .map((d) => ({ day: d.date, tx: zahl(d.transactions_count ?? d.transaction_count) }));
 
   // Kurs und Marktkapitalisierung kommen aus dem juengsten Punkt, der Rest der
   // Kacheln aus dem Snapshot - Blockhoehe und Gaspreis vertragen die halbe Stunde.

@@ -5,8 +5,8 @@
 import { repoUrl, frischeDb, pruefer } from "./hilfen.mjs";
 
 const db = await frischeDb("waechter");
-const { snapshotWaechter, kursPunkt, SNAPSHOT_ALT_MS, WAECHTER_SPERRE_MS, KURS_BEHALTEN_TAGE } =
-  await import(repoUrl("src/waechter.js"));
+const { snapshotWaechter, kursPunkt, bridgeWaechter, SNAPSHOT_ALT_MS, WAECHTER_SPERRE_MS, KURS_BEHALTEN_TAGE,
+  BRIDGE_ALT_MS } = await import(repoUrl("src/waechter.js"));
 const { pruef, ende } = pruefer();
 
 const env = { GITHUB_PAT: "ghp_test", GITHUB_OWNER: "MrDelayMK", GITHUB_REPO: "etn-radar" };
@@ -117,5 +117,31 @@ pruef(aeltester > new Date(volleStunde - KURS_BEHALTEN_TAGE * 86400000).toISOStr
 abrufe = [];
 const ohneApi = await kursPunkt(db, {}, jetzt);
 pruef(!ohneApi.ok && ohneApi.grund === "kein_explorer" && abrufe.length === 0, "ohne Explorer-Adresse kein Abruf");
+
+// --- Bridge-Durchgang: derselbe Griff wie beim Snapshot ----------------------
+// Der taegliche Lauf fuellt die Migrationsseite. Bleibt GitHubs Zeitplan aus,
+// holt der Waechter ihn nach - aber hoechstens einmal, nicht im Zehnminutentakt.
+globalThis.fetch = async (url, opt) => {
+  abrufe.push({ url: String(url), auth: opt?.headers?.Authorization });
+  return new Response(null, { status: antwort });
+};
+antwort = 204;
+db.db.prepare("DELETE FROM job_control").run();
+db.db.prepare("DELETE FROM bridge_event_runs").run();
+
+abrufe = [];
+const b1 = await bridgeWaechter(db, env, jetzt);
+pruef(b1.grund === "angestossen", "ohne jeden Bridge-Lauf wird angestossen");
+pruef(abrufe[0].url.endsWith("/actions/workflows/bridge-events.yml/dispatches"), "der Bridge-Workflow wird angestossen");
+
+abrufe = [];
+pruef((await bridgeWaechter(db, env, jetzt + 3600000)).grund === "sperre" && abrufe.length === 0,
+  "in der Sperrzeit kein zweiter Anstoss");
+
+db.db.prepare("INSERT INTO bridge_event_runs (taken_at, day, status) VALUES (?, ?, 'ok')")
+  .run(new Date(jetzt + 7200000).toISOString(), "2026-10-04");
+pruef((await bridgeWaechter(db, env, jetzt + 8000000)).grund === "frisch", "ein frischer Lauf reicht");
+pruef((await bridgeWaechter(db, env, jetzt + 7200000 + BRIDGE_ALT_MS + 60000)).grund === "angestossen",
+  "nach zwanzig Stunden ohne Lauf wird nachgeholt");
 
 ende();

@@ -1298,3 +1298,25 @@ details.auswahl[open] summary{border-bottom:1px solid var(--line);padding-bottom
   font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--f)}
 .galgruppe span{font-size:10.5px;color:var(--tx3);background:var(--card3);border-radius:20px;padding:1px 7px;letter-spacing:0}
 .galgruppe::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* Migration: Countdown neben der grossen Zahl */
+.countdown{margin-top:16px;max-width:320px}
+.countdown .ctzahl{display:flex;align-items:baseline;gap:9px}
+.countdown .ctzahl b{font-size:34px;font-weight:700;letter-spacing:-.03em;color:var(--warn)}
+.countdown .ctzahl span{font-size:13px;color:var(--tx2);text-transform:uppercase;letter-spacing:.08em}
+.countdown .ctbalken{height:6px;border-radius:6px;background:#0b111e99;border:1px solid var(--line);margin-top:8px;overflow:hidden}
+.countdown .ctbalken i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#fbbf24 70%,#f4635e)}
+.countdown .ctfuss{font-size:11.5px;color:var(--tx3);margin-top:5px}
+
+/* Kein einsames Kaertchen mehr in der letzten Reihe: vier Kennzahlen in einer
+   Reihe, und die Tokenkarten teilen sich gerade auf. */
+@media (min-width:1000px){ .mig .stats{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (min-width:760px) and (max-width:1399px){ .tokkarten{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (min-width:1400px){ .tokkarten{grid-template-columns:repeat(4,minmax(0,1fr))} }
+
+/* Stufen: auf breiten Schirmen zwei Spalten - elf volle Zeilen waren eine
+   sehr lange Seite mit viel Luft in der Mitte jeder Zeile. */
+@media (min-width:1150px){
+  #tiers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #tiers > *{margin:0}
+}

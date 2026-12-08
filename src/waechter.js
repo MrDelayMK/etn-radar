@@ -91,6 +91,66 @@ export async function kursPunkt(db, env, jetzt = Date.now()) {
  * Gibt immer ein Ergebnis zurück statt zu werfen - ein Wächter, der den Worker
  * umbringt, wäre schlimmer als ein alter Snapshot.
  */
+/**
+ * Der Bridge-Durchgang ist der zweite Lauf, der wirklich jeden Tag stattfinden
+ * muss - er fuellt die Migrationsseite, und die ist bis zum 31.01.2027 der
+ * Kern der Seite. Er haengt aber am selben unzuverlaessigen Zeitplan von
+ * GitHub wie der Snapshot: am 07.12.2026 lief er um 10:16 statt um 01:30, am
+ * Tag darauf bis sieben Uhr frueh gar nicht.
+ *
+ * Darum derselbe Griff wie beim Snapshot: ist der letzte Lauf zu lange her,
+ * stoesst der Waechter ihn an. Zusaetzliche Laeufe entstehen nicht - es bleibt
+ * bei einem am Tag, er kommt nur zuverlaessig.
+ */
+export const BRIDGE_ALT_MS = 20 * 3600000;
+const BRIDGE_SPERRE_MS = 3 * 3600000;
+
+export async function bridgeWaechter(db, env, jetzt = Date.now()) {
+  const lauf = await db
+    .prepare("SELECT taken_at FROM bridge_event_runs ORDER BY id DESC LIMIT 1")
+    .first()
+    .catch(() => null);
+  const alter = lauf?.taken_at ? jetzt - Date.parse(lauf.taken_at) : Infinity;
+  const alterStd = Number.isFinite(alter) ? Math.round(alter / 3600000) : null;
+  if (alter < BRIDGE_ALT_MS) return { ok: true, grund: "frisch", alter_std: alterStd };
+
+  const sperre = await db
+    .prepare("SELECT last_triggered_at FROM job_control WHERE name = 'bridge_waechter'")
+    .first()
+    .catch(() => null);
+  if (sperre?.last_triggered_at && jetzt - Date.parse(sperre.last_triggered_at) < BRIDGE_SPERRE_MS) {
+    return { ok: true, grund: "sperre", alter_std: alterStd };
+  }
+  if (!env.GITHUB_PAT || !env.GITHUB_OWNER || !env.GITHUB_REPO) {
+    return { ok: false, grund: "nicht_konfiguriert", alter_std: alterStd };
+  }
+
+  const res = await fetch(
+    `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/bridge-events.yml/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + env.GITHUB_PAT,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": "etn-radar-worker",
+      },
+      body: JSON.stringify({ ref: env.GITHUB_BRANCH ?? "main" }),
+    }
+  ).catch((e) => ({ status: 0, fehler: String(e) }));
+  if (res.status !== 204) {
+    return { ok: false, grund: "github_fehler", status: res.status, alter_std: alterStd };
+  }
+
+  await db
+    .prepare("INSERT INTO job_control (name, last_triggered_at) VALUES ('bridge_waechter', ?)" +
+      " ON CONFLICT(name) DO UPDATE SET last_triggered_at = excluded.last_triggered_at")
+    .bind(new Date(jetzt).toISOString())
+    .run()
+    .catch(() => {});
+  return { ok: true, grund: "angestossen", alter_std: alterStd };
+}
+
 export async function statusMerken(db, schluessel, ergebnis, jetzt = Date.now()) {
   await db
     .prepare("INSERT INTO worker_status (schluessel, wert, zeit) VALUES (?,?,?)" +

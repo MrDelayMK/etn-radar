@@ -904,10 +904,22 @@ async function ladeOverview() {
   const m = d.migration;
   el("deadlinePill").textContent = "Deadline " +
     new Date(m.deadline).toLocaleDateString(LOC, { day: "2-digit", month: "short", year: "numeric" });
+  // Der Countdown gehoert neben die grosse Zahl, nicht als vierte Kachel in
+  // die Reihe: 54 Tage vor dem Stichtag ist er die Hauptaussage der Seite.
+  const tage = m.tage_bis_deadline;
+  if (tage != null) {
+    const start = Date.parse("2024-03-03T00:00:00Z"); // erster Migrationstag
+    const ende = Date.parse(m.deadline + "T00:00:00Z");
+    const anteil = Math.max(0, Math.min(100, ((Date.now() - start) / (ende - start)) * 100));
+    el("migCountdown").innerHTML =
+      '<div class="ctzahl"><b>' + nf(tage) + "</b><span>days left</span></div>" +
+      '<div class="ctbalken"><i style="width:' + anteil.toFixed(1) + '%"></i></div>' +
+      '<div class="ctfuss">migration window ' + nf(anteil, 0) + "% gone</div>";
+    el("migCountdown").hidden = false;
+  }
   el("perDay").textContent = kurz(m.abfluss_pro_tag);
-  el("perDaySub").textContent = m.fenster_tage ? m.fenster_tage + "-day average" : "";
+  el("perDaySub").textContent = m.fenster_tage ? "last " + m.fenster_tage + " days" : "";
   el("perDayTyp").textContent = m.abfluss_typisch != null ? kurz(m.abfluss_typisch) : "—";
-  el("daysLeft").textContent = m.tage_bis_deadline ?? "—";
   el("circ").textContent = kurz(d.zirkulierend);
   // Das noetige Tempo gehoert direkt neben das tatsaechliche: nebeneinander
   // braucht der Vergleich keine Erklaerung.
@@ -1004,15 +1016,22 @@ function zeichneBurnKarte(d, m) {
 
   // Woher die beiden Enden kommen - sonst steht da eine Spanne ohne Herkunft.
   const grossTag = m.groesster_tag;
-  el("burnBasis").innerHTML = spanne
-    ? "<span>Low end: the last " + (m.fenster_tage ?? 120) + " days repeat (<b>" + kurz(m.abfluss_pro_tag) +
+  // Grundlage der Spanne - und daneben der lange Blick, damit der eine
+  // Riesentransfer vom September sichtbar bleibt, ohne die Rechnung zu tragen.
+  const langZeile = m.lang_pro_tag > 0 && m.lang_tage
+    ? "<span>Over the last " + m.lang_tage + " days the average was <b>" + kurz(m.lang_pro_tag) +
       " ETN</b> a day" +
-      (grossTag && grossTag.etn > m.abfluss_pro_tag * 10
-        ? ", lifted by a single <b>" + kurz(grossTag.etn) + " ETN</b> transfer on " +
-          new Date(grossTag.tag).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" })
-        : "") + ").</span>" +
-      "<span>High end: only what crosses on a normal day (<b>" + kurz(m.abfluss_typisch) + " ETN</b>).</span>"
+      (m.lang_groesster_tag && m.lang_groesster_tag.etn > m.lang_pro_tag * 10
+        ? " - almost all of it a single <b>" + kurz(m.lang_groesster_tag.etn) + " ETN</b> transfer on " +
+          new Date(m.lang_groesster_tag.tag).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" })
+        : "") + ".</span>"
     : "";
+  el("burnBasis").innerHTML = (spanne
+    ? "<span>Low end: the last " + (m.fenster_tage ?? 30) + " days repeat (<b>" + kurz(m.abfluss_pro_tag) +
+      " ETN</b> a day).</span>" +
+      "<span>High end: only what crosses on a normal day (<b>" + kurz(m.abfluss_typisch) + " ETN</b>).</span>"
+    : "<span>Based on the last " + (m.fenster_tage ?? 30) + " days: <b>" + kurz(m.abfluss_pro_tag) +
+      " ETN</b> a day, a normal day <b>" + kurz(m.abfluss_typisch) + " ETN</b>.</span>") + langZeile;
 
   // Balken: geretteter Anteil vs. verbrennender Anteil, gemessen an der
   // Menge, die HEUTE noch in der Bridge liegt.
@@ -1533,6 +1552,9 @@ const BILANZ_SPALTEN = [
   ["T+90", "90 d after"],
   ["heute", "Today"],
 ];
+// Leere Spalten weglassen: vor dem Stichtag stand dort eine Reihe Striche,
+// die aussah, als fehlten Daten. Was es noch nicht gibt, gehoert nicht in die
+// Tabelle - "Today" bleibt immer.
 
 
 /**
@@ -2576,7 +2598,10 @@ async function ladeBilanz() {
   // mit einer Spalte vergleicht nichts.
   const box = el("bzTabBox");
   if (box) box.hidden = !Object.keys(d.punkte ?? {}).length;
-  const spalten = BILANZ_SPALTEN.filter(([k]) => quelle[k] || k === "T0" || k === "heute");
+  // Vor dem Stichtag gab es die Spalte "Deadline" schon, gefuellt mit lauter
+  // Strichen - das sah nach fehlenden Daten aus. Gezeigt wird, was Zahlen hat,
+  // und "Today" immer.
+  const spalten = BILANZ_SPALTEN.filter(([k]) => quelle[k] || k === "heute");
   const kopf =
     "<thead><tr><th></th>" +
     spalten.map(([k, t]) => {

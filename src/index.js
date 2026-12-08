@@ -17,7 +17,7 @@ import { chain } from "./api/chain.js";
 import { whatif } from "./api/whatif.js";
 import { walletTokenWerte, walletNftWerte } from "./electroswap.js";
 import { shareSeite } from "./share.js";
-import { snapshotWaechter, kursPunkt, statusMerken } from "./waechter.js";
+import { snapshotWaechter, kursPunkt, bridgeWaechter, statusMerken } from "./waechter.js";
 
 // Saubere Seitenadressen (/migration, /leaderboard, /wallet/0x...) sind alle
 // dieselbe Seite - welcher Bereich sichtbar ist, entscheidet index.html anhand
@@ -41,6 +41,12 @@ export default {
       kursPunkt(env.DB, env)
         .catch((e) => ({ ok: false, grund: "ausnahme", details: String(e) }))
         .then((r) => statusMerken(env.DB, "kurspunkt", r))
+    );
+    // Und der taegliche Bridge-Durchgang, der genauso am GitHub-Zeitplan haengt.
+    ctx.waitUntil(
+      bridgeWaechter(env.DB, env)
+        .catch((e) => ({ ok: false, grund: "ausnahme", details: String(e) }))
+        .then((r) => statusMerken(env.DB, "bridge", r))
     );
   },
 
