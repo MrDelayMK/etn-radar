@@ -8,7 +8,9 @@
 // Kosten: ein Dutzend max()-Abfragen auf indizierte Spalten, eine Minute
 // zwischengespeichert. Keine einzige Anfrage nach draußen.
 
-const stunden = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3600000 : null);
+// Tageswerte rechnen bis zum Ende ihres Tages, und der liegt heute noch in
+// der Zukunft - ohne Begrenzung stuende dort "vor -14 Stunden".
+const stunden = (iso) => (iso ? Math.max(0, (Date.now() - Date.parse(iso)) / 3600000) : null);
 
 /** Eine Zeile der Tabelle: was es ist, wie alt, und ob das in Ordnung ist. */
 function zeile(name, was, stand, sollStunden, hinweis = null) {
