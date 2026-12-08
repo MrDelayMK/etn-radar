@@ -5595,6 +5595,7 @@ const LADER = {
   activity: () =>
     Promise.all([ladeWatchlist(), ladeMovers("7d"), ladeSleepers(), ladeEvents(), ladeExchangeFlow()]),
   chain: () => chainDaten(),
+  status: () => ladeStatus(),
   whatif: () => ladeWhatif(),
   images: async () => zeichneGalerie(),
   clusters: () => Promise.all([ladeClusters(), ladeJobStatus("clusters", "clustersBtn")]),
@@ -5639,6 +5640,61 @@ function zeigeSeite(name, neu = true) {
   if (name === "activity" && FLOW.punkte) zeichneFlowChart(el("flowChart"));
 }
 
+/* ---------- Status ----------------------------------------------------------
+ *
+ * Die Seite lebt von frischen Zahlen. Wer wissen will, ob er einer Zahl trauen
+ * kann, soll nachsehen koennen - und der Betreiber sieht vom Handy aus, ob die
+ * Hintergrundlaeufe noch laufen.
+ */
+const STATUS_PUNKT = { ok: ["#34d399", "up to date"], spaet: ["#fbbf24", "a bit late"],
+  alt: ["#f4635e", "too old"], fehlt: ["#7d8ba3", "no data"] };
+
+function statusAlter(stunden) {
+  if (stunden == null) return "—";
+  if (stunden < 1) return Math.max(1, Math.round(stunden * 60)) + " min ago";
+  if (stunden < 48) return Math.round(stunden) + " h ago";
+  return Math.round(stunden / 24) + " days ago";
+}
+
+async function ladeStatus() {
+  let d;
+  try {
+    d = await hole("/api/status", true);
+  } catch (e) {
+    el("statusKopf").innerHTML = '<div class="empty">' + esc(fehlerText(e)) + "</div>";
+    return;
+  }
+  const [farbe, wort] = STATUS_PUNKT[d.gesamt] ?? STATUS_PUNKT.fehlt;
+  const schlechte = (d.quellen ?? []).filter((q) => q.zustand !== "ok");
+  el("statusKopf").innerHTML =
+    '<div class="statuskopf"><span class="statuspunkt" style="--f:' + farbe + '"></span>' +
+    "<div><b>" + (d.gesamt === "ok" ? "Everything is up to date" : "Something is behind") + "</b>" +
+    '<span class="dim3">' + (schlechte.length
+      ? schlechte.map((q) => esc(q.name)).join(", ") + " " + (schlechte.length === 1 ? "is" : "are") + " older than expected"
+      : "All data sources refreshed within their normal window") + "</span></div></div>";
+
+  el("statusQuellen").innerHTML = (d.quellen ?? []).map((q) => {
+    const [f, w] = STATUS_PUNKT[q.zustand] ?? STATUS_PUNKT.fehlt;
+    return '<div class="statuszeile"><span class="statuspunkt" style="--f:' + f + '"></span>' +
+      '<span class="wer"><b>' + esc(q.name) + "</b><span class=\"dim3\">" + esc(q.was) + "</span></span>" +
+      '<span class="num takt dim3">' + esc(q.hinweis ?? "") + "</span>" +
+      '<span class="num wert" style="color:' + f + '">' + statusAlter(q.alter_stunden) + "</span></div>";
+  }).join("");
+
+  el("statusLaeufe").innerHTML = (d.laeufe ?? []).length
+    ? (d.laeufe ?? []).map((l) => {
+        const f = l.ok ? "#34d399" : "#f4635e";
+        const name = { waechter: "Snapshot watchdog", kurspunkt: "Price point", bridge: "Bridge watchdog" }[l.name] ?? l.name;
+        const text = { frisch: "nothing to do, data was fresh", angestossen: "started a run",
+          geschrieben: "wrote a new price point", unveraendert: "price unchanged",
+          sperre: "waiting out its cooldown", nicht_konfiguriert: "no access token" }[l.ergebnis] ?? l.ergebnis ?? "—";
+        return '<div class="statuszeile"><span class="statuspunkt" style="--f:' + f + '"></span>' +
+          '<span class="wer"><b>' + esc(name) + '</b><span class="dim3">' + esc(text) + "</span></span>" +
+          '<span class="num wert dim3">' + statusAlter(l.alter_minuten / 60) + "</span></div>";
+      }).join("")
+    : '<div class="empty">No run has reported yet.</div>';
+}
+
 el("watchClear").onclick = () => {
   if (!confirm("Remove all wallets from your watchlist?")) return;
   watchSpeichern([]);
@@ -5648,6 +5704,10 @@ el("watchClear").onclick = () => {
   });
   ladeWatchlist();
 };
+
+// Der Schnappschuss-Hinweis im Kopf ist der natuerliche Ort fuer die Frage
+// "wie frisch ist das hier?" - ein Klick fuehrt auf die Statusseite.
+el("snapChip").onclick = () => zeigeSeite("status");
 
 el("nav").onclick = (e) => {
   const b = e.target.closest("button[data-p]");

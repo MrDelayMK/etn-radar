@@ -15,6 +15,7 @@ import { feedbackSenden, besuchMelden, besucheLesen, feedbackLesen, job_status, 
 import { bridgeVerlauf, bilanz, migrationen } from "./api/migration.js";
 import { chain } from "./api/chain.js";
 import { whatif } from "./api/whatif.js";
+import { status } from "./api/status.js";
 import { walletTokenWerte, walletNftWerte } from "./electroswap.js";
 import { shareSeite } from "./share.js";
 import { snapshotWaechter, kursPunkt, bridgeWaechter, statusMerken } from "./waechter.js";
@@ -22,7 +23,7 @@ import { snapshotWaechter, kursPunkt, bridgeWaechter, statusMerken } from "./wae
 // Saubere Seitenadressen (/migration, /leaderboard, /wallet/0x...) sind alle
 // dieselbe Seite - welcher Bereich sichtbar ist, entscheidet index.html anhand
 // des Pfads.
-const SEITEN_PFAD = /^\/(migration|tiers|leaderboard|activity|chain|whatif|images|clusters|investigate|about|wallet\/[^/]+)\/?$/;
+const SEITEN_PFAD = /^\/(migration|tiers|leaderboard|activity|chain|whatif|images|clusters|investigate|about|status|wallet\/[^/]+)\/?$/;
 
 export default {
   // Cloudflare ruft den Worker nach Zeitplan auf (wrangler.toml, [triggers]):
@@ -163,6 +164,7 @@ export default {
     try {
       const db = env.DB;
       if (pfad === "/api/overview") antwort = json(await overview(db, env));
+      else if (pfad === "/api/status") antwort = json(await status(db, env), 200, 60);
       else if (pfad === "/api/network") antwort = json(await network(db, env), 200, 120);
       else if (pfad === "/api/price") antwort = json(await preisverlauf(db, env, u), 200, 300);
       else if (pfad === "/api/clusters") antwort = json(await clusters_api(db));

@@ -33,7 +33,7 @@
   <a class="chip homelink" href="https://galacticsl.com" target="_blank" rel="noopener" title="Galacticsl.com">
     <img src="/gsl-logo.png" alt="GSL" width="22" height="22" loading="lazy"><span>galacticsl.com</span>
   </a>
-  <div class="chip"><span class="dot"></span><span id="snapTime">loading&hellip;</span></div>
+  <button class="chip chipknopf" id="snapChip" title="How fresh is all this?"><span class="dot"></span><span id="snapTime">loading&hellip;</span></button>
   <div class="chip">ETN <b class="num" id="price" style="color:var(--tx)">&mdash;</b></div>
 </header>
 
@@ -580,6 +580,23 @@
       </div>
       <div class="card rahmbild" id="rwBild"><div class="empty">Your framed picture shows up here.</div></div>
     </div>
+  </section>
+</div>
+
+<!-- ================= STATUS ================= -->
+<div class="page" id="page-status">
+  <section style="margin-top:22px">
+    <h2>🩺 Status <span class="hint">what keeps this site current, and how fresh it is right now</span></h2>
+    <div class="card" id="statusKopf"><div class="empty">Loading&hellip;</div></div>
+  </section>
+  <section>
+    <h2>📡 Data sources</h2>
+    <div class="card" id="statusQuellen"></div>
+  </section>
+  <section>
+    <h2>⚙️ Background runs
+      <button class="infoBtn" data-info="The site collects its data with scheduled jobs. If one of them stops, the numbers above get old - this is where that becomes visible.">ⓘ</button></h2>
+    <div class="card" id="statusLaeufe"></div>
   </section>
 </div>
 
